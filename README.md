@@ -1,193 +1,202 @@
 # Sentinel
 
-> An AI-assisted cloud-native secret discovery, governance, and lifecycle management platform.
+> An AI-assisted, cloud-native secret discovery, governance, and lifecycle management platform.
 
-Sentinel continuously discovers, classifies, analyzes, and governs secrets across modern cloud-native environments. Unlike traditional secret scanners that simply report exposed credentials, Sentinel correlates findings across Git repositories, cloud providers, Kubernetes clusters, and CI/CD pipelines to provide context, ownership, risk assessment, lifecycle tracking, and remediation guidance.
+Sentinel is an open-source security platform being developed to discover, classify, analyze, and manage exposed secrets across software environments.
 
-Sentinel is being developed collaboratively using an issue-driven workflow, code reviews, and modern software engineering practices to build a scalable, production-quality security platform.
-
----
+The project follows an issue-driven development workflow, with backend services, scanning capabilities, risk analysis, APIs, and a frontend dashboard developed incrementally.
 
 ## Table of Contents
 
-- [Core Features](#core-features)
+- [Current Capabilities](#current-capabilities)
+- [Planned Capabilities](#planned-capabilities)
 - [Architecture](#architecture)
-- [Repository Structure](#repository-structure)
 - [Technology Stack](#technology-stack)
+- [Getting Started](#getting-started)
 - [Documentation](#documentation)
-- [Evaluation Metrics](#evaluation-metrics)
-- [Project Tracking](#project-tracking)
+- [Known Limitations](#known-limitations)
+- [Contributing](#contributing)
 - [License](#license)
 
 ---
 
-## Core Features
+## Current Capabilities
 
-### Secret Discovery
+The following capabilities have been established in the project:
+
+### Backend and Data Management
+- Backend application foundation
+- Database models and persistence layer
+- Repository scan target model
+- Finding lifecycle and status transitions
+
+### Scanning
 - Git repository scanning
-- Kubernetes scanning
-- AWS resource scanning
-- CI/CD pipeline scanning
-- Local filesystem scanning
+- Scan configuration and scanner selection
+- End-to-end Git scanning workflow
 
-### Secret Detection
-- Regex detection
-- Entropy analysis
-- Context-aware validation
-- Duplicate detection
-- Confidence scoring
-
-### AI-Assisted Classification
-- Secret type identification
-- False positive reduction
-- Context analysis
-- Severity prediction
-
-### Governance
-- Secret lifecycle tracking
-- Ownership mapping
-- Secret aging
-- Rotation monitoring
-- Compliance reporting
-
-### Risk Analysis
-- Blast radius analysis
-- Resource relationship mapping
-- Privilege impact analysis
+### Analysis
+- Finding normalization
 - Risk scoring
 
-### Incident Management
-- Finding correlation
-- Incident grouping
-- Historical tracking
-- Audit logs
+### REST APIs
+- Findings API
+- Repository scan targets API
+- Scan history API
 
-### Security
-- JWT authentication
-- RBAC
-- Audit logging
-- TLS
-- Secure API design
+### Frontend Foundation
+- Frontend application bootstrap
+- Application layout and navigation
+- Frontend routing
+- Frontend API type generation from OpenAPI
+
+---
+
+## Planned Capabilities
+
+The following areas are part of the broader project roadmap and should not be considered fully implemented:
+
+- Advanced secret detection and validation
+- Cloud integrations, including AWS
+- Kubernetes and CI/CD scanning
+- AI-assisted classification and context analysis
+- Ownership mapping and remediation recommendations
+- Authentication and role-based access control
+- Advanced dashboard visualizations
+- Compliance reporting and notifications
+
+See [docs/roadmap.md](docs/roadmap.md) and [docs/tasks.md](docs/tasks.md) for development progress.
 
 ---
 
 ## Architecture
 
-**Data sources** — Git repositories, AWS accounts, Kubernetes clusters, CI/CD pipelines
-→ **Scan Engine** (queue & background workers)
-→ **Secret Detection Pipeline**
-→ **Context Analysis** + **AI Classification** (parallel)
-→ **Risk & Blast Radius Engine**
-→ **Secret Lifecycle Management**
-→ **PostgreSQL Database**
-→ **FastAPI REST APIs**
-→ **Next.js Dashboard**
+Sentinel is being developed around the following logical workflow:
 
----
+1. Repository scan targets are configured.
+2. The scanner executes the selected scanning workflow.
+3. Detected findings are normalized.
+4. Findings are assessed using risk scoring.
+5. Scan and finding information is persisted.
+6. REST APIs expose the available information to clients.
+7. The frontend consumes API contracts generated from OpenAPI.
 
-## Repository Structure
-
-```text
-Sentinel/
-│
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── db/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── scanners/
-│   │   ├── workers/
-│   │   ├── utils/
-│   │   └── main.py
-│   ├── tests/
-│   └── requirements.txt
-│
-├── frontend/
-│
-├── infrastructure/
-│   ├── docker/
-│   ├── kubernetes/
-│   └── terraform/
-│
-├── docs/
-│   ├── architecture.md
-│   ├── roadmap.md
-│   ├── api.md
-│   ├── database.md
-│   ├── scanners.md
-│   ├── deployment.md
-│   └── decisions.md
-│
-├── .github/
-│
-├── README.md
-├── CONTRIBUTING.md
-└── LICENSE
-```
+The architecture is evolving as new features are implemented.
 
 ---
 
 ## Technology Stack
 
-| Category | Tools |
+| Category | Technologies |
 |---|---|
 | Backend | Python, FastAPI |
 | Database | PostgreSQL |
 | Frontend | Next.js, React, Tailwind CSS |
-| Cloud | AWS |
-| Infrastructure | Docker, Kubernetes, Terraform |
-| Security | JWT Authentication, RBAC |
-| Monitoring | Prometheus, Grafana |
+| API Specification | OpenAPI |
+| Cloud (planned) | AWS |
+| Infrastructure (planned) | Docker, Kubernetes, Terraform |
 | CI/CD | GitHub Actions |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Git
+- Python
+- Node.js and npm (for frontend development)
+- PostgreSQL (for database-backed development)
+
+### Clone the repository
+
+```bash
+git clone https://github.com/vxrdhxn/Sentinel.git
+cd Sentinel
+```
+
+### Backend setup
+
+```bash
+cd backend
+python -m venv .venv
+```
+
+Activate the virtual environment:
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Linux/macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+Install backend dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Configure the required environment variables and database connection according to the backend configuration before running the application.
+
+### Frontend setup
+
+```bash
+cd frontend
+npm install
+```
+
+Use the frontend scripts defined in `frontend/package.json` to start the development server.
+
+> Note: Application startup commands and environment requirements may evolve as development progresses. Check the backend and frontend configuration files for the current commands.
 
 ---
 
 ## Documentation
 
-Full documentation lives in the `docs/` directory:
+Project documentation is maintained in the `docs/` directory.
 
 | Document | Description |
-|----------|-------------|
-| `architecture.md` | Overall system architecture and component interactions |
-| `roadmap.md` | Development roadmap, milestones, and project progress |
-| `api.md` | Backend API overview and endpoints |
-| `database.md` | Database schema and relationships |
-| `scanners.md` | Scanner architecture and supported integrations |
-| `deployment.md` | Local development and deployment guide |
-| `decisions.md` | Important architectural and design decisions |
+|---|---|
+| `architecture.md` | System architecture |
+| `roadmap.md` | Development roadmap |
+| `tasks.md` | Implementation progress checklist |
+| `risk-scoring.md` | Risk scoring approach |
 
 ---
 
-## Evaluation Metrics
+## Known Limitations
 
-| Metric | Description |
-|----------|-------------|
-| Precision | Correctly identified secrets |
-| Recall | Coverage of exposed secrets |
-| F1 Score | Precision/Recall balance |
-| False Positive Rate | Incorrect detections |
-| Scan Duration | Total scan execution time |
-| Detection Accuracy | Overall detection quality |
-| MTTD | Mean Time To Detect |
-| MTTR | Mean Time To Respond |
-| Blast Radius Coverage | Resource impact coverage |
+Sentinel is under active development.
+
+- The current implementation focuses on the backend foundation and Git scanning workflow.
+- Not all planned scanning integrations are available.
+- AWS, Kubernetes, and other cloud integrations remain planned work.
+- Advanced AI-assisted analysis and governance capabilities are not yet complete.
+- Frontend development is ongoing.
+- Authentication, authorization, and production deployment capabilities should not be assumed to be complete.
+
+Check the open GitHub issues and project roadmap for current development status.
 
 ---
 
-## Project Tracking
+## Contributing
 
-Progress is tracked through:
+Contributions are welcome!
 
-- GitHub Issues
-- Pull Requests
-- Project Board
-- `docs/roadmap.md`
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
+
+Development follows an issue-driven workflow. Choose an issue, check its dependencies, create a dedicated branch, implement and test your changes, and submit a pull request for review.
+
+For security-related issues, please refer to [SECURITY.md](SECURITY.md).
 
 ---
 
 ## License
 
-This project is licensed under the **Apache License 2.0**. You are free to use, modify, and distribute this software in accordance with the terms of the license. See the [LICENSE](LICENSE) file for the full license text.
+Sentinel is licensed under the [Apache License 2.0](LICENSE).

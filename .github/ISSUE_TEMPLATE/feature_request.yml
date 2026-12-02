@@ -1,0 +1,52 @@
+name: Feature request
+description: Propose a capability or improvement for Sentinel.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting, search existing issues. Do not include real secrets, credentials, private repository data, or personal information.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What user need or problem should this address?
+      placeholder: As a ... I need ... so that ...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or capability you want.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and dependencies
+      description: Which components are affected? Does this depend on another issue or API contract?
+      placeholder: |
+        - Backend/frontend/docs:
+        - Dependencies:
+        - Out of scope:
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable conditions that must be met.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add diagrams, mockups, or relevant links.
+    validations:
+      required: false

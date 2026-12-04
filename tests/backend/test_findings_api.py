@@ -237,11 +237,16 @@ def test_get_findings_summary_empty(db_session):
     body = response.json()
     assert body["total"] == 0
     assert body["by_severity"] == {
-        "low": 0, "medium": 0, "high": 0, "critical": 0,
+        "low": 0,
+        "medium": 0,
+        "high": 0,
+        "critical": 0,
     }
     assert body["by_status"] == {
-        "discovered": 0, "confirmed": 0,
-        "false_positive": 0, "remediated": 0,
+        "discovered": 0,
+        "confirmed": 0,
+        "false_positive": 0,
+        "remediated": 0,
     }
     assert body["by_target"] == []
 
@@ -249,7 +254,8 @@ def test_get_findings_summary_empty(db_session):
 def test_get_findings_summary_with_target_filter(db_session):
     _make_finding(db_session, severity=Severity.HIGH)
     _make_finding(
-        db_session, severity=Severity.LOW,
+        db_session,
+        severity=Severity.LOW,
         status=FindingStatus.CONFIRMED,
         repository="org/other",
     )

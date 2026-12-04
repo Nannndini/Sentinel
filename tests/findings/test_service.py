@@ -122,7 +122,9 @@ def test_get_summary_empty(session: Session) -> None:
 def test_get_summary_aggregates_and_filters_by_target(session: Session) -> None:
     add_finding(session, target_id="target-a", severity=Severity.HIGH)
     add_finding(
-        session, target_id="target-a", severity=Severity.LOW,
+        session,
+        target_id="target-a",
+        severity=Severity.LOW,
         status=FindingStatus.CONFIRMED,
     )
     add_finding(session, target_id="target-b", severity=Severity.CRITICAL)
@@ -133,8 +135,10 @@ def test_get_summary_aggregates_and_filters_by_target(session: Session) -> None:
 
     assert all_summary.total == 3
     assert all_summary.by_severity == {
-        Severity.LOW: 1, Severity.MEDIUM: 0,
-        Severity.HIGH: 1, Severity.CRITICAL: 1,
+        Severity.LOW: 1,
+        Severity.MEDIUM: 0,
+        Severity.HIGH: 1,
+        Severity.CRITICAL: 1,
     }
     assert all_summary.by_status[FindingStatus.DISCOVERED] == 2
     assert all_summary.by_status[FindingStatus.CONFIRMED] == 1

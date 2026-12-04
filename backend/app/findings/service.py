@@ -89,9 +89,7 @@ class FindingService:
 
     def get_summary(self, target_id: str | None = None) -> FindingSummary:
         try:
-            total, severity_rows, status_rows, target_rows = (
-                self._repository.summary(target_id)
-            )
+            total, severity_rows, status_rows, target_rows = self._repository.summary(target_id)
         except SQLAlchemyError as exc:
             logger.error("Summarizing findings failed (%s)", type(exc).__name__)
             raise FindingServiceError("findings are unavailable") from None
@@ -106,11 +104,7 @@ class FindingService:
             total=total,
             by_severity=by_severity,
             by_status=by_status,
-            by_target=[
-                (target, count)
-                for target, count in target_rows
-                if target is not None
-            ],
+            by_target=[(target, count) for target, count in target_rows if target is not None],
         )
 
     def get_finding(self, finding_id: UUID) -> Finding:

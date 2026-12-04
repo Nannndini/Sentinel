@@ -74,7 +74,6 @@ class FindingEventListResponse(BaseModel):
     items: list[FindingEventResponse]
 
 
-
 class FindingTargetCount(BaseModel):
     target_id: str
     count: int

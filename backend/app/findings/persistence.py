@@ -88,10 +88,7 @@ class FindingPersistenceService:
             _validate_pair(pair)
 
         try:
-            persisted = [
-                self._persist_one(finding, risk, target_id)
-                for finding, risk in pairs
-            ]
+            persisted = [self._persist_one(finding, risk, target_id) for finding, risk in pairs]
             self._session.commit()
         except SQLAlchemyError as exc:
             self._session.rollback()

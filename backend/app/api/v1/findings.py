@@ -75,10 +75,7 @@ def get_findings_summary(
         total=summary.total,
         by_severity=summary.by_severity,
         by_status=summary.by_status,
-        by_target=[
-            {"target_id": target, "count": count}
-            for target, count in summary.by_target
-        ],
+        by_target=[{"target_id": target, "count": count} for target, count in summary.by_target],
     )
 
 

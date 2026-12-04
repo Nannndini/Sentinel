@@ -137,9 +137,9 @@ class ScanService:
                 high_impact_resource=command.high_impact_resource,
             )
             self._recorder.record(
-    ((item.finding, item.risk) for item in result.findings),
-    target_id=result.target_id,
-)
+                ((item.finding, item.risk) for item in result.findings),
+                target_id=result.target_id,
+            )
         except ScanOrchestrationError as exc:
             # Orchestration errors carry generic, sanitized messages by design.
             return self._fail(record, str(exc) or GENERIC_SCAN_ERROR)

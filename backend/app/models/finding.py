@@ -41,10 +41,10 @@ class Finding(UUIDMixin, TimestampMixin, Base):
         index=True,
     )
     target_id: Mapped[str | None] = mapped_column(
-    ForeignKey("repository_targets.id"),
-    nullable=True,
-    index=True,
-)
+        ForeignKey("repository_targets.id"),
+        nullable=True,
+        index=True,
+    )
     source: Mapped[FindingSource] = mapped_column(String(30), nullable=False)
     repository: Mapped[str] = mapped_column(String(500), nullable=False)
     file_path: Mapped[str | None] = mapped_column(String(1000))

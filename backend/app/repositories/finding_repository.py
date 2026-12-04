@@ -73,23 +73,16 @@ class FindingRepository(BaseRepository[Finding]):
 
         return items, total
 
-
     def summary(self, target_id: str | None = None):
         """Return database-aggregated finding counts."""
         base = select(Finding)
         if target_id is not None:
             base = base.where(Finding.target_id == target_id)
 
-        total = self.session.execute(
-            select(func.count()).select_from(base.subquery())
-        ).scalar_one()
+        total = self.session.execute(select(func.count()).select_from(base.subquery())).scalar_one()
 
-        severity_stmt = select(
-            Finding.severity, func.count()
-        ).group_by(Finding.severity)
-        status_stmt = select(
-            Finding.status, func.count()
-        ).group_by(Finding.status)
+        severity_stmt = select(Finding.severity, func.count()).group_by(Finding.severity)
+        status_stmt = select(Finding.status, func.count()).group_by(Finding.status)
         target_stmt = (
             select(Finding.target_id, func.count())
             .where(Finding.target_id.is_not(None))

@@ -55,12 +55,14 @@ class RecordingRecorder:
     def __init__(self, error: Exception | None = None) -> None:
         self.error = error
         self.batches: list[list] = []
+        self.target_ids: list[str | None] = []
 
-    def record(self, items):  # type: ignore[no-untyped-def]
+    def record(self, items, *, target_id=None):  # type: ignore[no-untyped-def]
         batch = list(items)
         if self.error is not None:
             raise self.error
         self.batches.append(batch)
+        self.target_ids.append(target_id)
         return batch
 
 

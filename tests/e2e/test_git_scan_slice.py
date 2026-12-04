@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from sqlalchemy.pool import StaticPool
 
 from backend.app.api.v1.scans import get_finding_recorder, get_scan_store, get_scanner_registry
 from backend.app.api.v1.targets import get_target_store
+from backend.app.config import settings
 from backend.app.database import get_db
 from backend.app.findings.persistence import SessionFindingRecorder
 from backend.app.main import app
@@ -84,7 +86,12 @@ def registry() -> ScannerRegistry:
 
 
 @pytest.fixture
-def client(session_factory, registry) -> Iterator[TestClient]:
+def client(session_factory, registry, monkeypatch) -> Iterator[TestClient]:
+    monkeypatch.setattr(
+        settings,
+        "scan_allowed_base_dirs",
+        f"/srv/repos,{tempfile.gettempdir()}",
+    )
     scans, targets = InMemoryScanStore(), InMemoryTargetStore()
 
     def override_get_db() -> Iterator[Session]:

@@ -108,3 +108,62 @@ def test_database_errors_are_controlled(session, monkeypatch, caplog, method) ->
     assert str(exc_info.value) == "findings are unavailable"
     assert exc_info.value.__cause__ is None
     assert "hunter2" not in caplog.text
+
+
+def test_get_summary_empty(session: Session) -> None:
+    summary = FindingService(session).get_summary()
+
+    assert summary.total == 0
+    assert all(count == 0 for count in summary.by_severity.values())
+    assert all(count == 0 for count in summary.by_status.values())
+    assert summary.by_target == []
+
+
+def test_get_summary_aggregates_and_filters_by_target(session: Session) -> None:
+    add_finding(session, target_id="target-a", severity=Severity.HIGH)
+    add_finding(
+        session,
+        target_id="target-a",
+        severity=Severity.LOW,
+        status=FindingStatus.CONFIRMED,
+    )
+    add_finding(session, target_id="target-b", severity=Severity.CRITICAL)
+
+    service = FindingService(session)
+    all_summary = service.get_summary()
+    target_summary = service.get_summary("target-a")
+
+    assert all_summary.total == 3
+    assert all_summary.by_severity == {
+        Severity.LOW: 1,
+        Severity.MEDIUM: 0,
+        Severity.HIGH: 1,
+        Severity.CRITICAL: 1,
+    }
+    assert all_summary.by_status[FindingStatus.DISCOVERED] == 2
+    assert all_summary.by_status[FindingStatus.CONFIRMED] == 1
+    assert dict(all_summary.by_target) == {"target-a": 2, "target-b": 1}
+
+    assert target_summary.total == 2
+    assert target_summary.by_severity[Severity.HIGH] == 1
+    assert target_summary.by_severity[Severity.LOW] == 1
+    assert target_summary.by_severity[Severity.CRITICAL] == 0
+    assert target_summary.by_status[FindingStatus.DISCOVERED] == 1
+    assert target_summary.by_status[FindingStatus.CONFIRMED] == 1
+    assert target_summary.by_target == [("target-a", 2)]
+
+
+def test_summary_database_errors_are_controlled(session, monkeypatch, caplog) -> None:
+    caplog.set_level(logging.DEBUG, logger="backend.app.findings.service")
+
+    def fail(*args, **kwargs):
+        raise OperationalError("SELECT", {}, Exception("password=hunter2"))
+
+    monkeypatch.setattr(FindingRepository, "summary", fail)
+
+    with pytest.raises(FindingServiceError) as exc_info:
+        FindingService(session).get_summary()
+
+    assert str(exc_info.value) == "findings are unavailable"
+    assert exc_info.value.__cause__ is None
+    assert "hunter2" not in caplog.text

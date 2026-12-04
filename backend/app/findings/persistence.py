@@ -1,11 +1,4 @@
-"""Application service persisting normalized findings and their risk information.
-
-NormalizedFinding + RiskScoreResult -> FindingPersistenceService -> repositories -> DB
-
-The service translates domain objects into the SQLAlchemy models through the existing
-repository layer. It contains no scanning, classification or risk-scoring logic, and it
-owns the transaction boundary for each persistence call.
-"""
+"""Application service persisting normalized findings and their risk information."""
 
 from __future__ import annotations
 
@@ -42,19 +35,11 @@ class PersistedFinding(BaseModel):
 
 
 class FindingPersistenceError(Exception):
-    """Controlled error raised when findings cannot be persisted.
-
-    Messages are generic: database details and finding data are never included.
-    """
+    """Controlled error raised when findings cannot be persisted."""
 
 
 def detection_fingerprint(finding: NormalizedFinding) -> str:
-    """Deterministic identity of a detection, used to de-duplicate secrets.
-
-    Scanner results deliberately carry no secret value, so the fingerprint is derived
-    from where and how the secret was detected. It is a SHA-256 digest, so the stored
-    value reveals nothing about the finding's contents.
-    """
+    """Create a deterministic identity for a detection."""
     parts = (
         finding.source,
         finding.location,
@@ -66,7 +51,7 @@ def detection_fingerprint(finding: NormalizedFinding) -> str:
 
 
 def split_location(location: str) -> tuple[str | None, int | None]:
-    """Split ``path:line`` into its parts; locations without a line keep the full path."""
+    """Split path:line into its parts."""
     path, sep, line = location.rpartition(":")
     if sep and path and line.isdigit():
         return path, int(line)
@@ -74,23 +59,36 @@ def split_location(location: str) -> tuple[str | None, int | None]:
 
 
 class FindingPersistenceService:
-    def __init__(self, session: Session, source: FindingSource = FindingSource.GIT) -> None:
+    def __init__(
+        self,
+        session: Session,
+        source: FindingSource = FindingSource.GIT,
+    ) -> None:
         self._session = session
         self._source = source
         self._secrets = SecretRepository(session)
         self._findings = FindingRepository(session)
 
-    def persist(self, finding: NormalizedFinding, risk: RiskScoreResult) -> PersistedFinding:
+    def persist(
+        self,
+        finding: NormalizedFinding,
+        risk: RiskScoreResult,
+    ) -> PersistedFinding:
         return self.persist_many([(finding, risk)])[0]
 
-    def persist_many(self, items: Iterable[FindingWithRisk]) -> list[PersistedFinding]:
-        """Persist all findings in a single transaction: either all are stored or none."""
+    def persist_many(
+        self,
+        items: Iterable[FindingWithRisk],
+        *,
+        target_id: str | None = None,
+    ) -> list[PersistedFinding]:
+        """Persist all findings in a single transaction."""
         pairs = list(items)
         for pair in pairs:
             _validate_pair(pair)
 
         try:
-            persisted = [self._persist_one(finding, risk) for finding, risk in pairs]
+            persisted = [self._persist_one(finding, risk, target_id) for finding, risk in pairs]
             self._session.commit()
         except SQLAlchemyError as exc:
             self._session.rollback()
@@ -104,22 +102,39 @@ class FindingPersistenceService:
         )
         return persisted
 
-    def _persist_one(self, finding: NormalizedFinding, risk: RiskScoreResult) -> PersistedFinding:
+    def _persist_one(
+        self,
+        finding: NormalizedFinding,
+        risk: RiskScoreResult,
+        target_id: str | None = None,
+    ) -> PersistedFinding:
         secret = self._get_or_create_secret(finding)
         file_path, line_number = split_location(finding.location)
         severity = Severity(risk.severity.value)
 
-        existing = self._find_existing(secret, finding.source, file_path, line_number)
+        existing = self._find_existing(
+            secret,
+            finding.source,
+            file_path,
+            line_number,
+        )
         if existing is not None:
             existing.confidence = finding.confidence
             existing.risk_score = risk.score
             existing.severity = severity
+            if target_id is not None:
+                existing.target_id = target_id
             self._session.flush()
-            return PersistedFinding(finding_id=existing.id, secret_id=secret.id, created=False)
+            return PersistedFinding(
+                finding_id=existing.id,
+                secret_id=secret.id,
+                created=False,
+            )
 
         record = self._findings.add(
             Finding(
                 secret_id=secret.id,
+                target_id=target_id,
                 source=self._source,
                 repository=finding.source,
                 file_path=file_path,
@@ -130,7 +145,11 @@ class FindingPersistenceService:
                 status=FindingStatus.DISCOVERED,
             )
         )
-        return PersistedFinding(finding_id=record.id, secret_id=secret.id, created=True)
+        return PersistedFinding(
+            finding_id=record.id,
+            secret_id=secret.id,
+            created=True,
+        )
 
     def _get_or_create_secret(self, finding: NormalizedFinding) -> Secret:
         fingerprint = detection_fingerprint(finding)
@@ -172,11 +191,7 @@ def _validate_pair(pair: object) -> None:
 
 
 class SessionFindingRecorder:
-    """Persists scan findings, opening a fresh session for each call.
-
-    Scans run outside the request that started them, so they cannot reuse a
-    request-scoped session; ``session_factory`` (e.g. ``SessionLocal``) provides one.
-    """
+    """Persists scan findings using a fresh database session."""
 
     def __init__(
         self,
@@ -186,16 +201,26 @@ class SessionFindingRecorder:
         self._session_factory = session_factory
         self._source = source
 
-    def record(self, items: Iterable[FindingWithRisk]) -> list[PersistedFinding]:
+    def record(
+        self,
+        items: Iterable[FindingWithRisk],
+        *,
+        target_id: str | None = None,
+    ) -> list[PersistedFinding]:
         pairs = list(items)
         if not pairs:
             return []
+
         try:
             session = self._session_factory()
         except Exception as exc:
             logger.error("Could not open a database session (%s)", type(exc).__name__)
             raise FindingPersistenceError("failed to persist findings") from None
+
         try:
-            return FindingPersistenceService(session, self._source).persist_many(pairs)
+            return FindingPersistenceService(
+                session,
+                self._source,
+            ).persist_many(pairs, target_id=target_id)
         finally:
             session.close()

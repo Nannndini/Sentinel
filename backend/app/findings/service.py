@@ -42,6 +42,14 @@ class FindingPage:
     offset: int
 
 
+@dataclass(frozen=True)
+class FindingSummary:
+    total: int
+    by_severity: dict[Severity, int]
+    by_status: dict[FindingStatus, int]
+    by_target: list[tuple[str, int]]
+
+
 class FindingNotFoundError(Exception):
     """Raised when a requested finding does not exist."""
 
@@ -78,6 +86,26 @@ class FindingService:
             logger.error("Listing findings failed (%s)", type(exc).__name__)
             raise FindingServiceError("findings are unavailable") from None
         return FindingPage(items=items, total=total, limit=limit, offset=offset)
+
+    def get_summary(self, target_id: str | None = None) -> FindingSummary:
+        try:
+            total, severity_rows, status_rows, target_rows = self._repository.summary(target_id)
+        except SQLAlchemyError as exc:
+            logger.error("Summarizing findings failed (%s)", type(exc).__name__)
+            raise FindingServiceError("findings are unavailable") from None
+
+        by_severity = {severity: 0 for severity in Severity}
+        by_status = {status: 0 for status in FindingStatus}
+
+        by_severity.update(dict(severity_rows))
+        by_status.update(dict(status_rows))
+
+        return FindingSummary(
+            total=total,
+            by_severity=by_severity,
+            by_status=by_status,
+            by_target=[(target, count) for target, count in target_rows if target is not None],
+        )
 
     def get_finding(self, finding_id: UUID) -> Finding:
         try:

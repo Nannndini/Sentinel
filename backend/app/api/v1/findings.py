@@ -11,6 +11,7 @@ from backend.app.api.v1.schemas.finding import (
     FindingListResponse,
     FindingResponse,
     FindingStatusUpdateRequest,
+    FindingSummaryResponse,
 )
 from backend.app.database import get_db
 from backend.app.findings.lifecycle import InvalidFindingTransitionError
@@ -57,6 +58,24 @@ def list_findings(
         total=page.total,
         limit=page.limit,
         offset=page.offset,
+    )
+
+
+@router.get("/summary", response_model=FindingSummaryResponse)
+def get_findings_summary(
+    target_id: str | None = Query(default=None),
+    service: FindingService = Depends(get_finding_service),
+) -> FindingSummaryResponse:
+    try:
+        summary = service.get_summary(target_id)
+    except FindingServiceError:
+        raise HTTPException(status_code=503, detail=UNAVAILABLE_DETAIL) from None
+
+    return FindingSummaryResponse(
+        total=summary.total,
+        by_severity=summary.by_severity,
+        by_status=summary.by_status,
+        by_target=[{"target_id": target, "count": count} for target, count in summary.by_target],
     )
 
 

@@ -228,3 +228,40 @@ def test_status_change_and_events_for_missing_finding_return_404(db_session):
         == 404
     )
     assert client.get(f"/api/v1/findings/{missing}/events").status_code == 404
+
+
+def test_get_findings_summary_empty(db_session):
+    response = client.get("/api/v1/findings/summary")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 0
+    assert body["by_severity"] == {
+        "low": 0, "medium": 0, "high": 0, "critical": 0,
+    }
+    assert body["by_status"] == {
+        "discovered": 0, "confirmed": 0,
+        "false_positive": 0, "remediated": 0,
+    }
+    assert body["by_target"] == []
+
+
+def test_get_findings_summary_with_target_filter(db_session):
+    _make_finding(db_session, severity=Severity.HIGH)
+    _make_finding(
+        db_session, severity=Severity.LOW,
+        status=FindingStatus.CONFIRMED,
+        repository="org/other",
+    )
+
+    response = client.get(
+        "/api/v1/findings/summary",
+        params={"target_id": "missing-target"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 0
+    assert body["by_severity"]["high"] == 0
+    assert body["by_status"]["confirmed"] == 0
+    assert body["by_target"] == []

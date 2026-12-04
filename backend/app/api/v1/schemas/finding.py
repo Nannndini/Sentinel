@@ -72,3 +72,16 @@ class FindingEventListResponse(BaseModel):
     """A finding's audit trail, oldest event first."""
 
     items: list[FindingEventResponse]
+
+
+
+class FindingTargetCount(BaseModel):
+    target_id: str
+    count: int
+
+
+class FindingSummaryResponse(BaseModel):
+    total: int
+    by_severity: dict[Severity, int]
+    by_status: dict[FindingStatus, int]
+    by_target: list[FindingTargetCount]

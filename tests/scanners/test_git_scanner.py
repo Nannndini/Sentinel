@@ -385,3 +385,39 @@ def test_gitleaks_failure_does_not_expose_output(
         )
 
     assert "sensitive repository content" not in str(exc_info.value)
+
+
+def test_gitleaks_timeout_raises_safe_timeout_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = create_git_repo(tmp_path, "APP_NAME=sentinel\\n")
+
+    monkeypatch.setattr(
+        git_scanner_module.shutil,
+        "which",
+        lambda _: "gitleaks",
+    )
+
+    def fake_run(*args: object, **kwargs: object) -> None:
+        raise subprocess.TimeoutExpired(
+            cmd="gitleaks",
+            timeout=0.01,
+            output="synthetic-secret-output",
+            stderr="synthetic-secret-error",
+        )
+
+    monkeypatch.setattr(git_scanner_module.subprocess, "run", fake_run)
+
+    scanner = GitScanner(timeout_seconds=0.01)
+
+    with pytest.raises(TimeoutError, match="scan timed out") as exc_info:
+        scanner.scan(
+            ScanInput(
+                target_id="timeout-test",
+                content="",
+                extra={"repository_path": str(repo)},
+            )
+        )
+
+    assert "synthetic-secret" not in str(exc_info.value)

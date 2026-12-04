@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.api.v1.scans import get_finding_recorder, get_scan_store, get_scanner_registry
 from backend.app.api.v1.targets import get_target_store
+from backend.app.config import settings
 from backend.app.main import app
 from backend.app.scanners.models import RawSecretType, ScanInput, ScannerMetadata, ScanResult
 from backend.app.scans.configuration import ScannerRegistry
@@ -68,7 +69,8 @@ def scan_store() -> InMemoryScanStore:
 
 
 @pytest.fixture
-def client(scanner, targets, scan_store) -> Iterator[TestClient]:
+def client(scanner, targets, scan_store, monkeypatch) -> Iterator[TestClient]:
+    monkeypatch.setattr(settings, "scan_allowed_base_dirs", "/srv/repos")
     store = scan_store
     registry = ScannerRegistry({"git": lambda: scanner, "other": lambda: FakeScanner()})
     app.dependency_overrides[get_scan_store] = lambda: store

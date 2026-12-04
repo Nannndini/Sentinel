@@ -14,11 +14,13 @@ import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from threading import BoundedSemaphore
 from typing import Any, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from backend.app.config import settings
 from backend.app.findings.models import NormalizedFinding
 from backend.app.findings.persistence import FindingPersistenceError
 from backend.app.risk.models import ExposureLevel, RiskScoreResult
@@ -36,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 GENERIC_SCAN_ERROR = "scan execution failed"
 PERSISTENCE_ERROR = "finding persistence failed"
+_SCAN_SEMAPHORE = BoundedSemaphore(settings.max_concurrent_scans)
 
 
 class StartScanCommand(BaseModel):
@@ -101,11 +104,13 @@ class ScanService:
         store: ScanStore,
         recorder: FindingRecorder | None = None,
         clock: Callable[[], datetime] | None = None,
+        semaphore: BoundedSemaphore | None = None,
     ) -> None:
         self._orchestrator = orchestrator
         self._store = store
         self._recorder = recorder or NullFindingRecorder()
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._semaphore = semaphore if semaphore is not None else _SCAN_SEMAPHORE
 
     def create_scan(self, command: StartScanCommand) -> ScanRecord:
         """Validate the command and register a new scan in the pending state without running it."""
@@ -123,33 +128,43 @@ class ScanService:
     def execute_scan(self, scan_id: UUID, command: StartScanCommand) -> ScanRecord:
         """Run a pending scan to completion. Failures are recorded, never raised."""
         record = self.get_scan(scan_id)
-        record = self._transition(
-            record,
-            ScanExecutionStatus.RUNNING,
-            started_at=self._clock(),
-        )
+
+        if not self._semaphore.acquire(blocking=False):
+            return self._fail(record, "maximum concurrent scans reached")
 
         try:
-            result = self._orchestrator.run_configured(
-                command.target,
-                command.configuration,
-                exposure=command.exposure,
-                high_impact_resource=command.high_impact_resource,
+            record = self._transition(
+                record,
+                ScanExecutionStatus.RUNNING,
+                started_at=self._clock(),
             )
-            self._recorder.record(
-                ((item.finding, item.risk) for item in result.findings),
-                target_id=result.target_id,
-            )
-        except ScanOrchestrationError as exc:
-            # Orchestration errors carry generic, sanitized messages by design.
-            return self._fail(record, str(exc) or GENERIC_SCAN_ERROR)
-        except FindingPersistenceError:
-            return self._fail(record, PERSISTENCE_ERROR)
-        except Exception as exc:
-            logger.error("Unexpected scan failure for %s (%s)", scan_id, type(exc).__name__)
-            return self._fail(record, GENERIC_SCAN_ERROR)
 
-        return self._complete(record, result)
+            try:
+                result = self._orchestrator.run_configured(
+                    command.target,
+                    command.configuration,
+                    exposure=command.exposure,
+                    high_impact_resource=command.high_impact_resource,
+                )
+                self._recorder.record(
+                    ((item.finding, item.risk) for item in result.findings),
+                    target_id=result.target_id,
+                )
+            except ScanOrchestrationError as exc:
+                return self._fail(record, str(exc) or GENERIC_SCAN_ERROR)
+            except FindingPersistenceError:
+                return self._fail(record, PERSISTENCE_ERROR)
+            except Exception as exc:
+                logger.error(
+                    "Unexpected scan failure for %s (%s)",
+                    scan_id,
+                    type(exc).__name__,
+                )
+                return self._fail(record, GENERIC_SCAN_ERROR)
+
+            return self._complete(record, result)
+        finally:
+            self._semaphore.release()
 
     def get_scan(self, scan_id: UUID) -> ScanRecord:
         record = self._store.get(scan_id)

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from backend.app.config import settings
 from backend.app.scanners.base import Scanner
 from backend.app.scanners.models import (
     RawSecretType,
@@ -17,8 +18,17 @@ from backend.app.scanners.models import (
 class GitScanner(Scanner):
     """Secret scanner for local Git repositories."""
 
-    def __init__(self, gitleaks_path: str | None = None) -> None:
+    def __init__(
+        self,
+        gitleaks_path: str | None = None,
+        timeout_seconds: float | None = None,
+    ) -> None:
         self.gitleaks_path = gitleaks_path
+        self.timeout_seconds = (
+            settings.scan_timeout_seconds if timeout_seconds is None else timeout_seconds
+        )
+        if self.timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be positive")
 
     def scan(self, scan_input: ScanInput) -> list[ScanResult]:
         repository_path = scan_input.extra.get("repository_path")
@@ -71,12 +81,16 @@ class GitScanner(Scanner):
         if scan_history:
             command.append("--log-opts=--all")
 
-        process = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            process = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=self.timeout_seconds,
+            )
+        except subprocess.TimeoutExpired:
+            raise TimeoutError("scan timed out") from None
 
         if process.returncode not in (0, 1):
             raise RuntimeError("gitleaks scan failed")

@@ -15,10 +15,12 @@ Its collaborators are injected so any implementation of the interfaces can be us
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.config import settings
 from backend.app.findings.models import NormalizedFinding
 from backend.app.findings.normalizer import FindingNormalizer
 from backend.app.risk.models import (
@@ -103,11 +105,26 @@ class ScanOrchestrator:
         normalizer: FindingNormalizerProtocol | None = None,
         scorer: RiskScorerProtocol | None = None,
         registry: ScannerRegistry | None = None,
+        allowed_base_dirs: list[str | Path] | None = None,
+        max_findings: int | None = None,
     ) -> None:
         self._scanner = scanner
         self._normalizer = normalizer or FindingNormalizer()
         self._scorer = scorer or RiskScorer()
         self._registry = registry or default_scanner_registry()
+        configured_dirs = (
+            settings.scan_allowed_base_dirs.split(",")
+            if allowed_base_dirs is None
+            else allowed_base_dirs
+        )
+        self._allowed_base_dirs = tuple(
+            Path(item).expanduser().resolve() for item in configured_dirs if str(item).strip()
+        )
+        self._max_findings = (
+            settings.max_findings_per_scan if max_findings is None else max_findings
+        )
+        if self._max_findings < 1:
+            raise ValueError("max_findings must be at least 1")
 
     def run(self, request: ScanRequest) -> ScanOrchestrationResult:
         """Run the scanner this orchestrator was constructed with."""
@@ -126,6 +143,7 @@ class ScanOrchestrator:
         """
         build_scan_input(target, configuration)
         self._registry.check(configuration)
+        self._validate_target_path(target)
 
     def run_configured(
         self,
@@ -139,6 +157,7 @@ class ScanOrchestrator:
         try:
             scan_input = build_scan_input(target, configuration)
             selected = self._registry.select(configuration)
+            self._validate_target_path(target)
         except ScanConfigurationError as exc:
             logger.error("Invalid scan configuration for target %s: %s", target.id, exc)
             raise ScanOrchestrationError("invalid scan configuration") from None
@@ -161,21 +180,54 @@ class ScanOrchestrator:
 
     def _scan(self, request: ScanRequest, scanners: list[Scanner]) -> ScanOrchestrationResult:
         target_id = request.scan_input.target_id
-        results = [
-            result
-            for scanner in scanners
-            for result in self._execute_scanner(scanner, request.scan_input)
-        ]
+        findings: list[ScoredFinding] = []
 
-        findings = [self._process_result(result, request) for result in results]
+        for scanner in scanners:
+            results = self._execute_scanner(scanner, request.scan_input)
+
+            for result in results:
+                if len(findings) >= self._max_findings:
+                    break
+                findings.append(self._process_result(result, request))
+
+            if len(findings) >= self._max_findings:
+                break
 
         logger.info("Scan completed for target %s with %d finding(s)", target_id, len(findings))
         return ScanOrchestrationResult(target_id=target_id, findings=findings)
+
+    def _validate_target_path(self, target: RepositoryTarget) -> None:
+        if not target.is_local:
+            return
+
+        if not self._allowed_base_dirs:
+            raise ScanConfigurationError("local scan paths are not configured")
+
+        try:
+            scan_input = build_scan_input(
+                target,
+                ScanConfiguration(target_id=target.id),
+            )
+            scan_path = Path(scan_input.extra["repository_path"]).expanduser().resolve()
+
+            for base in self._allowed_base_dirs:
+                try:
+                    scan_path.relative_to(base)
+                    return
+                except ValueError:
+                    continue
+        except (OSError, RuntimeError, ValueError, KeyError):
+            raise ScanConfigurationError("invalid local scan path") from None
+
+        raise ScanConfigurationError("target is outside allowed scan directories")
 
     @staticmethod
     def _execute_scanner(scanner: Scanner, scan_input: ScanInput) -> list[ScanResult]:
         try:
             return list(scanner.scan(scan_input))
+        except TimeoutError:
+            logger.warning("Scanner timed out for target %s", scan_input.target_id)
+            raise ScanOrchestrationError("scan timed out") from None
         except Exception as exc:
             # Log only the exception type: messages may carry scanner output or paths.
             logger.error(

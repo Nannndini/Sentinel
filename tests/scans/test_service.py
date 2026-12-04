@@ -1,4 +1,6 @@
 from datetime import UTC, datetime
+from pathlib import Path
+from threading import BoundedSemaphore
 from uuid import uuid4
 
 import pytest
@@ -100,7 +102,10 @@ def make_service(
     scanner = scanner or FakeScanner()
     registry = ScannerRegistry({"fake": lambda: scanner})
     service = ScanService(
-        orchestrator=orchestrator_cls(registry=registry),
+        orchestrator=orchestrator_cls(
+            registry=registry,
+            allowed_base_dirs=[Path(REPOSITORY_PATH).parent],
+        ),
         store=store,
         recorder=recorder,
         clock=lambda: FIXED_NOW,
@@ -281,6 +286,23 @@ def test_failure_does_not_expose_secret_material(caplog: pytest.LogCaptureFixtur
 
     assert SECRET_VALUE not in result.model_dump_json()
     assert SECRET_VALUE not in caplog.text
+
+
+def test_execute_scan_fails_when_concurrency_limit_is_reached() -> None:
+    semaphore = BoundedSemaphore(1)
+    service, store = make_service()
+    service._semaphore = semaphore
+    record = service.create_scan(make_command())
+
+    assert semaphore.acquire(blocking=False)
+    try:
+        result = service.execute_scan(record.job.id, make_command())
+    finally:
+        semaphore.release()
+
+    assert result.execution.status == ScanExecutionStatus.FAILED
+    assert result.execution.error == "maximum concurrent scans reached"
+    assert store.get(record.job.id) == result
 
 
 def test_execute_scan_unknown_id_raises_not_found() -> None:

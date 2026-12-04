@@ -1,5 +1,6 @@
 import logging
 import sys
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -237,7 +238,10 @@ def test_build_scan_input_rejects_mismatched_target() -> None:
 
 def make_orchestrator(**scanners: RecordingScanner) -> ScanOrchestrator:
     registry = ScannerRegistry({name: (lambda s=s: s) for name, s in scanners.items()})
-    return ScanOrchestrator(registry=registry)
+    return ScanOrchestrator(
+        registry=registry,
+        allowed_base_dirs=[Path(LOCAL_PATH).parent],
+    )
 
 
 def test_run_configured_executes_selected_scanners_in_order() -> None:
@@ -300,7 +304,10 @@ def test_run_configured_target_mismatch_raises_generic_error() -> None:
 
 
 def test_run_configured_scanner_failure_is_sanitized(caplog: pytest.LogCaptureFixture) -> None:
-    orchestrator = ScanOrchestrator(registry=ScannerRegistry({"git": FailingScanner}))
+    orchestrator = ScanOrchestrator(
+        registry=ScannerRegistry({"git": FailingScanner}),
+        allowed_base_dirs=[Path(LOCAL_PATH).parent],
+    )
 
     with caplog.at_level(logging.DEBUG), pytest.raises(ScanOrchestrationError) as exc_info:
         orchestrator.run_configured(make_target(), ScanConfiguration(target_id="sentinel"))
@@ -321,6 +328,7 @@ def test_run_configured_findings_use_git_risk_source() -> None:
     orchestrator = ScanOrchestrator(
         scorer=CapturingScorer(),
         registry=ScannerRegistry({"git": lambda: RecordingScanner("git", [])}),
+        allowed_base_dirs=[Path(LOCAL_PATH).parent],
     )
 
     orchestrator.run_configured(make_target(), ScanConfiguration(target_id="sentinel"))
@@ -331,3 +339,84 @@ def test_run_configured_findings_use_git_risk_source() -> None:
 def test_run_without_scanner_raises_generic_error() -> None:
     with pytest.raises(ScanOrchestrationError, match="no scanner configured"):
         ScanOrchestrator().run(ScanRequest(scan_input=ScanInput(target_id="t", content="")))
+
+
+def test_local_target_outside_allowed_directory_is_rejected(tmp_path: Path) -> None:
+    allowed = tmp_path / "allowed"
+    outside = tmp_path / "outside"
+    allowed.mkdir()
+    outside.mkdir()
+
+    target = make_target(url=str(outside))
+    orchestrator = ScanOrchestrator(
+        registry=ScannerRegistry({"git": lambda: RecordingScanner("git", [])}),
+        allowed_base_dirs=[allowed],
+    )
+
+    with pytest.raises(ScanConfigurationError, match="outside allowed"):
+        orchestrator.check_configuration(target, ScanConfiguration(target_id="sentinel"))
+
+
+def test_local_target_path_traversal_is_rejected(tmp_path: Path) -> None:
+    allowed = tmp_path / "allowed"
+    outside = tmp_path / "outside"
+    allowed.mkdir()
+    outside.mkdir()
+
+    traversal = allowed / ".." / "outside"
+    target = make_target(url=str(traversal))
+    orchestrator = ScanOrchestrator(
+        registry=ScannerRegistry({"git": lambda: RecordingScanner("git", [])}),
+        allowed_base_dirs=[allowed],
+    )
+
+    with pytest.raises(ScanConfigurationError, match="outside allowed"):
+        orchestrator.check_configuration(target, ScanConfiguration(target_id="sentinel"))
+
+
+def test_local_target_symlink_escape_is_rejected(tmp_path: Path) -> None:
+    allowed = tmp_path / "allowed"
+    outside = tmp_path / "outside"
+    allowed.mkdir()
+    outside.mkdir()
+    link = allowed / "linked-repo"
+
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Directory symlinks are unavailable on this platform")
+
+    target = make_target(url=str(link))
+    orchestrator = ScanOrchestrator(
+        registry=ScannerRegistry({"git": lambda: RecordingScanner("git", [])}),
+        allowed_base_dirs=[allowed],
+    )
+
+    with pytest.raises(ScanConfigurationError, match="outside allowed"):
+        orchestrator.check_configuration(target, ScanConfiguration(target_id="sentinel"))
+
+
+def test_local_target_without_allow_list_is_rejected() -> None:
+    orchestrator = ScanOrchestrator(
+        registry=ScannerRegistry({"git": lambda: RecordingScanner("git", [])}),
+        allowed_base_dirs=[],
+    )
+
+    with pytest.raises(ScanConfigurationError, match="not configured"):
+        orchestrator.check_configuration(make_target(), ScanConfiguration(target_id="sentinel"))
+
+
+def test_findings_are_capped_per_scan() -> None:
+    scanner = RecordingScanner("git", [], results=5)
+    orchestrator = ScanOrchestrator(
+        registry=ScannerRegistry({"git": lambda: scanner}),
+        allowed_base_dirs=[Path(LOCAL_PATH).parent],
+        max_findings=2,
+    )
+
+    result = orchestrator.run_configured(
+        make_target(),
+        ScanConfiguration(target_id="sentinel"),
+    )
+
+    assert result.finding_count == 2

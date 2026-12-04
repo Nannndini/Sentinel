@@ -1,4 +1,3 @@
-
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -43,9 +42,7 @@ class PostgresTargetStore:
         return self._to_domain(record)
 
     def list(self) -> list[RepositoryTarget]:
-        statement = select(RepositoryTargetRecord).order_by(
-            RepositoryTargetRecord.id
-        )
+        statement = select(RepositoryTargetRecord).order_by(RepositoryTargetRecord.id)
         records = self.db.scalars(statement).all()
 
         return [self._to_domain(record) for record in records]

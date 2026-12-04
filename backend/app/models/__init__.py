@@ -3,5 +3,13 @@ from backend.app.models.finding import Finding
 from backend.app.models.finding_event import FindingEvent
 from backend.app.models.repository_target import RepositoryTargetRecord
 from backend.app.models.secret import Secret
+from backend.app.models.user import User
 
-__all__ = ["Base", "Finding", "FindingEvent", "Secret", "RepositoryTargetRecord"]
+__all__ = [
+    "Base",
+    "Finding",
+    "FindingEvent",
+    "Secret",
+    "RepositoryTargetRecord",
+    "User",
+]
